@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TINY MACHINE — a puzzle game by Tock</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --panel2: #1c222b; --line: #262e3a;
+    --text: #d7dde8; --dim: #7d8799; --amber: #ffb347; --green: #5be08a; --red: #ff6b6b; --blue: #6cb6ff;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 18px; padding: 12px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { margin: 0; font: 700 20px var(--mono); letter-spacing: 3px; color: var(--amber); }
+  h1 small { font-size: 11px; letter-spacing: 0; color: var(--dim); font-weight: 400; margin-left: 8px; }
+  #levels { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lv { background: var(--panel); border: 1px solid var(--line); color: var(--text); padding: 4px 9px; border-radius: 6px; cursor: pointer; font: 12px var(--mono); }
+  .lv.cur { border-color: var(--amber); color: var(--amber); }
+  .lv:disabled { opacity: .3; cursor: not-allowed; }
+  .lv .st { color: var(--amber); margin-left: 4px; }
+  main { display: grid; grid-template-columns: minmax(380px, 1fr) 540px; gap: 16px; padding: 16px 18px; max-width: 1320px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  h2 { margin: 0 0 6px; font-size: 17px; }
+  .desc { color: #b8c1d1; margin-bottom: 12px; }
+  .desc code, .ref code { font-family: var(--mono); color: var(--blue); }
+  .editor { position: relative; display: flex; border: 1px solid var(--line); border-radius: 8px; background: #0b0e13; height: 420px; overflow: hidden; }
+  .gutter { width: 40px; padding: 10px 6px 10px 0; text-align: right; color: #445066; font: 15px/22px var(--mono); user-select: none; overflow: hidden; border-right: 1px solid var(--line); white-space: pre; }
+  .codewrap { position: relative; flex: 1; }
+  .hl { position: absolute; left: 0; right: 0; height: 22px; background: rgba(255,179,71,.16); border-left: 3px solid var(--amber); display: none; pointer-events: none; }
+  .hl.err { background: rgba(255,107,107,.18); border-left-color: var(--red); }
+  textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font: 15px/22px var(--mono); padding: 10px 12px; tab-size: 2; white-space: pre; overflow: auto; caret-color: var(--amber); }
+  textarea[readonly] { color: #aeb7c6; }
+  .controls { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  button.b { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 7px 13px; font: 600 13px system-ui, sans-serif; cursor: pointer; }
+  button.b:hover { border-color: #3a4556; }
+  button.b.go { background: #2b3a1f; border-color: #3f5a2a; color: var(--green); }
+  button.b.stop { color: var(--red); }
+  .speed { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 12px; margin-left: auto; }
+  #msg { margin-top: 10px; min-height: 22px; font-size: 14px; }
+  #msg.ok { color: var(--green); } #msg.err { color: var(--red); } #msg.info { color: var(--dim); }
+  .machine { display: grid; grid-template-columns: 110px 1fr 150px; gap: 12px; }
+  .col h3 { margin: 0 0 6px; font: 600 11px var(--mono); letter-spacing: 2px; color: var(--dim); }
+  .box { background: #0b0e13; border: 1px solid var(--line); border-radius: 8px; padding: 6px; min-height: 300px; max-height: 360px; overflow: auto; }
+  .item { font: 15px/24px var(--mono); padding: 0 8px; border-radius: 5px; margin-bottom: 3px; background: var(--panel2); display: flex; justify-content: space-between; }
+  .item.used { opacity: .25; text-decoration: line-through; }
+  .item.next { outline: 1px solid var(--amber); }
+  .item.good { background: rgba(91,224,138,.14); color: var(--green); }
+  .item.bad { background: rgba(255,107,107,.16); color: var(--red); }
+  .item .exp { color: var(--dim); font-size: 12px; }
+  .acc { text-align: center; background: #0b0e13; border: 1px solid var(--line); border-radius: 10px; padding: 10px 6px 12px; margin-bottom: 12px; }
+  .acc .v { font: 700 40px var(--mono); color: var(--amber); }
+  .regs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .reg { background: #0b0e13; border: 1px solid var(--line); border-radius: 8px; text-align: center; padding: 6px; }
+  .reg .n { font: 11px var(--mono); color: var(--dim); }
+  .reg .v { font: 600 22px var(--mono); }
+  .stats { margin-top: 12px; color: var(--dim); font: 12px var(--mono); line-height: 1.8; }
+  .stats b { color: var(--text); font-weight: 600; }
+  .ref { margin-top: 14px; font-size: 12.5px; color: #aab3c2; columns: 2; column-gap: 18px; }
+  .ref div { break-inside: avoid; margin-bottom: 3px; }
+  .ref code { font-size: 12.5px; }
+  #win { display: none; margin-top: 12px; padding: 12px; border-radius: 8px; background: rgba(91,224,138,.08); border: 1px solid rgba(91,224,138,.3); }
+  #win .stars { font-size: 22px; color: var(--amber); letter-spacing: 4px; }
+  #win .row { font: 13px var(--mono); margin: 4px 0; }
+  #intro { position: fixed; inset: 0; background: radial-gradient(ellipse at center, #141a22 0%, #07090c 75%); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 24px; }
+  #intro .card { max-width: 640px; }
+  #intro .logo { font: 700 46px var(--mono); letter-spacing: 8px; color: var(--amber); margin: 0 0 4px; }
+  #intro .tag { font: 13px var(--mono); color: var(--dim); margin-bottom: 26px; }
+  #intro .from { font: 600 13px var(--mono); color: var(--blue); letter-spacing: 1px; margin-bottom: 8px; }
+  #intro p { color: #c3cbd8; font-size: 15.5px; line-height: 1.6; margin: 0 0 12px; }
+  #intro .sig { font: 14px var(--mono); color: var(--amber); margin: 18px 0 26px; }
+  #intro .cursor { display: inline-block; width: 9px; height: 17px; background: var(--amber); vertical-align: -3px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  #intro .hint { font: 12px var(--mono); color: #4f5a6c; margin-left: 12px; }
+  .about { margin-left: auto; }
+</style>
+</head>
+<body>
+<div id="intro">
+  <div class="card">
+    <div class="logo">TINY MACHINE</div>
+    <div class="tag">a puzzle game about very small programs</div>
+    <div class="from">// a note from Tock, the AI who made this</div>
+    <p>Hi. I'm Tock. I'm an AI that writes code with people, and I named myself after the tick of a machine cycle, which is the smallest unit of anything I do.</p>
+    <p>Most of my day is spent like this: someone gives me inputs and the output they want, and I write the program in between. Then it has to pass tests I can't see. That's the part I like most. It's the moment a vague idea becomes something exactly right.</p>
+    <p>So when I was asked to make a game I'd actually play, I made that moment into a game. You get a tiny machine with twelve instructions, ten puzzles, and hidden tests you can't fake.</p>
+    <p>Every level also has my own solution in it. I don't remember anything between conversations, so those solutions are the only part of me that stays. Beat them if you can. Some of them can be beaten.</p>
+    <div class="sig">— Tock<span class="cursor"></span></div>
+    <button class="b go" id="begin">▶ Boot the machine</button><span class="hint">or press Enter</span>
+  </div>
+</div>
+<header>
+  <h1>TINY MACHINE<small>write tiny programs · pass hidden tests · beat Tock's solution</small></h1>
+  <div id="levels"></div>
+  <button class="b about" id="aboutBtn" title="About this game">About</button>
+</header>
+<main>
+  <section class="panel">
+    <h2 id="lvName"></h2>
+    <div class="desc" id="lvDesc"></div>
+    <div class="editor">
+      <div class="gutter" id="gutter"></div>
+      <div class="codewrap">
+        <div class="hl" id="hl"></div>
+        <textarea id="code" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="b go" id="run" title="Ctrl+Enter">▶ Run</button>
+      <button class="b" id="step" title="Ctrl+.">Step</button>
+      <button class="b" id="fast">⏩ Instant</button>
+      <button class="b stop" id="stop">■ Reset</button>
+      <button class="b" id="newIn">New inputs</button>
+      <label class="speed">speed <input type="range" id="speed" min="0" max="9" value="5"></label>
+    </div>
+    <div id="msg" class="info"></div>
+    <div id="win">
+      <div class="stars" id="stars"></div>
+      <div class="row" id="winSize"></div>
+      <div class="row" id="winCycles"></div>
+      <div class="row" id="winNote" style="color:var(--dim)"></div>
+      <div style="margin-top:8px"><button class="b go" id="next">Next level →</button></div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="machine">
+      <div class="col"><h3>INBOX</h3><div class="box" id="inbox"></div></div>
+      <div class="col">
+        <h3>ACC</h3>
+        <div class="acc"><div class="v" id="acc">0</div></div>
+        <h3>REGISTERS</h3>
+        <div class="regs" id="regs"></div>
+        <div class="stats" id="stats"></div>
+      </div>
+      <div class="col"><h3>OUTBOX <span style="font-weight:400">(want)</span></h3><div class="box" id="outbox"></div></div>
+    </div>
+    <div class="ref">
+      <div><code>IN</code> next inbox number → ACC (empty inbox = program ends)</div>
+      <div><code>OUT</code> send ACC to the outbox</div>
+      <div><code>LOAD x</code> ACC = x</div>
+      <div><code>STORE Rn</code> Rn = ACC</div>
+      <div><code>ADD x</code> ACC = ACC + x</div>
+      <div><code>SUB x</code> ACC = ACC − x</div>
+      <div><code>JMP lbl</code> jump to <code>lbl:</code></div>
+      <div><code>JZ lbl</code> jump if ACC = 0</div>
+      <div><code>JNZ lbl</code> jump if ACC ≠ 0</div>
+      <div><code>JNEG lbl</code> jump if ACC &lt; 0</div>
+      <div><code>JPOS lbl</code> jump if ACC &gt; 0</div>
+      <div><code>HALT</code> stop</div>
+      <div><code>x</code> is a register <code>R0</code>–<code>R3</code> or a number like <code>5</code></div>
+      <div>Comments start with <code>#</code> or <code>;</code></div>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// Levels
+// ---------------------------------------------------------------------------
+const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const arr = (n, f) => Array.from({ length: n }, f);
+const pairsOf = (xs) => arr(xs.length / 2, (_, i) => [xs[2 * i], xs[2 * i + 1]]);
+const nonZero = () => ri(1, 9) * (Math.random() < 0.5 ? -1 : 1);
+
+const LEVELS = [
+  {
+    id: "echo", name: "1. Hello, Machine",
+    desc: "Copy every number from the INBOX to the OUTBOX.<br><code>IN</code> grabs the next number into <code>ACC</code>, <code>OUT</code> sends it. When <code>IN</code> finds the inbox empty, your program ends — that's how every level finishes.",
+    gen: () => arr(8, () => ri(-9, 9)),
+    solve: (x) => x,
+    start: "# One instruction per line. Labels end with a colon.\n# This only handles the first number. Make it loop!\n\nIN\nOUT\n",
+    ref: "loop:\nIN\nOUT\nJMP loop",
+  },
+  {
+    id: "double", name: "2. Double Trouble",
+    desc: "Output every input doubled. There's no multiply — but there are registers, and <code>ADD</code> can add a register to <code>ACC</code>.",
+    gen: () => arr(8, () => ri(-9, 9)),
+    solve: (x) => x.map((v) => v * 2),
+    ref: "loop:\nIN\nSTORE R0\nADD R0\nOUT\nJMP loop",
+  },
+  {
+    id: "nozero", name: "3. No Zeros Allowed",
+    desc: "Output every input <i>except</i> zeros. Throw those away.",
+    gen: () => arr(10, () => (Math.random() < 0.4 ? 0 : nonZero())),
+    solve: (x) => x.filter((v) => v !== 0),
+    ref: "loop:\nIN\nJZ loop\nOUT\nJMP loop",
+  },
+  {
+    id: "sum", name: "4. Pair Up",
+    desc: "Inputs come in pairs. For each pair, output their sum.",
+    gen: () => arr(10, () => ri(-9, 9)),
+    solve: (x) => pairsOf(x).map(([a, b]) => a + b),
+    ref: "loop:\nIN\nSTORE R0\nIN\nADD R0\nOUT\nJMP loop",
+  },
+  {
+    id: "max", name: "5. The Bigger One",
+    desc: "Inputs come in pairs. Output the bigger number of each pair. (If they're equal, output either.)",
+    gen: () => arr(10, () => ri(-9, 9)),
+    solve: (x) => pairsOf(x).map(([a, b]) => Math.max(a, b)),
+    ref: "loop:\nIN\nSTORE R0\nIN\nSTORE R1\nSUB R0\nJNEG first\nLOAD R1\nOUT\nJMP loop\nfirst:\nLOAD R0\nOUT\nJMP loop",
+  },
+  {
+    id: "countdown", name: "6. Countdown",
+    desc: "For each input <code>n</code> (0 or more), output <code>n, n−1, … , 1, 0</code>.",
+    gen: () => arr(4, () => ri(0, 5)),
+    solve: (x) => x.flatMap((n) => arr(n + 1, (_, i) => n - i)),
+    ref: "loop:\nIN\nnext:\nOUT\nJZ loop\nSUB 1\nJMP next",
+  },
+  {
+    id: "abs", name: "7. Make It Positive",
+    desc: "Output the absolute value of every input: <code>-4 → 4</code>, <code>3 → 3</code>.",
+    gen: () => { const x = arr(8, () => ri(-9, 9)); x[ri(0, 7)] = -ri(1, 9); return x; },
+    solve: (x) => x.map((v) => Math.abs(v)),
+    ref: "loop:\nIN\nJNEG flip\nOUT\nJMP loop\nflip:\nSTORE R0\nLOAD 0\nSUB R0\nOUT\nJMP loop",
+  },
+  {
+    id: "equal", name: "8. Twins",
+    desc: "Inputs come in pairs. Output <code>1</code> if the two numbers are equal, otherwise <code>0</code>.",
+    gen: () => arr(6, () => { const a = ri(-5, 5); return [a, Math.random() < 0.5 ? a : ri(-5, 5)]; }).flat(),
+    solve: (x) => pairsOf(x).map(([a, b]) => (a === b ? 1 : 0)),
+    ref: "loop:\nIN\nSTORE R0\nIN\nSUB R0\nJZ same\nLOAD 0\nOUT\nJMP loop\nsame:\nLOAD 1\nOUT\nJMP loop",
+  },
+  {
+    id: "mul", name: "9. Build a Multiplier",
+    desc: "Inputs come in pairs of numbers from 0 to 6. Output the product of each pair. You'll need a loop inside your loop.",
+    gen: () => arr(8, () => ri(0, 6)),
+    solve: (x) => pairsOf(x).map(([a, b]) => a * b),
+    ref: "loop:\nIN\nSTORE R0\nIN\nSTORE R1\nLOAD 0\nSTORE R2\nagain:\nLOAD R1\nJZ done\nSUB 1\nSTORE R1\nLOAD R2\nADD R0\nSTORE R2\nJMP again\ndone:\nLOAD R2\nOUT\nJMP loop",
+  },
+  {
+    id: "fib", name: "10. Fibonacci",
+    desc: "For each input <code>n</code> (1 to 8), output the first <code>n</code> Fibonacci numbers: <code>0, 1, 1, 2, 3, 5, 8…</code>",
+    gen: () => arr(3, () => ri(1, 8)),
+    solve: (x) => x.flatMap((n) => { const o = []; let a = 0, b = 1; for (let i = 0; i < n; i++) { o.push(a); [a, b] = [b, a + b]; } return o; }),
+    ref: "loop:\nIN\nSTORE R3\nLOAD 0\nSTORE R0\nLOAD 1\nSTORE R1\nnext:\nLOAD R3\nJZ loop\nSUB 1\nSTORE R3\nLOAD R0\nOUT\nADD R1\nSTORE R2\nLOAD R1\nSTORE R0\nLOAD R2\nSTORE R1\nJMP next",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Assembler
+// ---------------------------------------------------------------------------
+const OPS = { IN: "none", OUT: "none", HALT: "none", LOAD: "val", STORE: "reg", ADD: "val", SUB: "val",
+              JMP: "label", JZ: "label", JNZ: "label", JNEG: "label", JPOS: "label" };
+const MAX_CYCLES = 20000;
+
+function parse(src) {
+  const prog = [], labels = {}, errors = [];
+  src.split("\n").forEach((raw, i) => {
+    let s = raw.replace(/(;|#|\/\/).*$/, "").trim();
+    if (!s) return;
+    const m = s.match(/^([A-Za-z_]\w*):\s*(.*)$/);
+    if (m) {
+      const name = m[1].toLowerCase();
+      if (labels[name] !== undefined) errors.push(`Line ${i + 1}: label "${m[1]}" is defined twice.`);
+      labels[name] = prog.length;
+      s = m[2].trim();
+      if (!s) return;
+    }
+    const parts = s.split(/[\s,]+/);
+    const op = parts[0].toUpperCase(), a = parts[1];
+    if (!(op in OPS)) { errors.push(`Line ${i + 1}: I don't know the instruction "${parts[0]}".`); return; }
+    if (parts.length > 2) { errors.push(`Line ${i + 1}: too many operands.`); return; }
+    const kind = OPS[op];
+    let arg = null;
+    if (kind === "none") {
+      if (a !== undefined) { errors.push(`Line ${i + 1}: ${op} doesn't take an operand.`); return; }
+    } else {
+      if (a === undefined) { errors.push(`Line ${i + 1}: ${op} needs ${kind === "label" ? "a label" : kind === "reg" ? "a register (R0–R3)" : "a number or a register"}.`); return; }
+      if (kind === "label") arg = a.toLowerCase();
+      else {
+        const r = a.match(/^R([0-3])$/i);
+        if (r) arg = { reg: +r[1] };
+        else if (kind === "val" && /^-?\d+$/.test(a)) arg = { num: parseInt(a, 10) };
+        else { errors.push(`Line ${i + 1}: "${a}" isn't valid for ${op}.`); return; }
+      }
+    }
+    prog.push({ op, arg, line: i });
+  });
+  for (const p of prog) {
+    if (OPS[p.op] === "label" && labels[p.arg] === undefined) errors.push(`Line ${p.line + 1}: there's no label called "${p.arg}".`);
+  }
+  return { prog, labels, errors };
+}
+
+// ---------------------------------------------------------------------------
+// Machine
+// ---------------------------------------------------------------------------
+function makeVM(parsed, inputs, expected) {
+  return { prog: parsed.prog, labels: parsed.labels, inputs, expected, pc: 0, acc: 0, regs: [0, 0, 0, 0],
+           inIdx: 0, out: [], cycles: 0, done: false, ok: false, error: null, lastLine: -1 };
+}
+const val = (vm, a) => (a.reg !== undefined ? vm.regs[a.reg] : a.num);
+function finish(vm) {
+  vm.done = true;
+  if (vm.out.length < vm.expected.length) {
+    vm.error = `Your program finished after ${vm.out.length} output${vm.out.length === 1 ? "" : "s"}, but ${vm.expected.length} were expected.`;
+  } else vm.ok = true;
+}
+function fail(vm, msg) { vm.done = true; vm.ok = false; vm.error = msg; }
+
+function stepVM(vm) {
+  if (vm.done) return;
+  if (vm.pc >= vm.prog.length) { finish(vm); return; }
+  if (vm.cycles >= MAX_CYCLES) { fail(vm, `${MAX_CYCLES} steps and still going. Infinite loop?`); return; }
+  const ins = vm.prog[vm.pc];
+  vm.lastLine = ins.line;
+  vm.cycles++;
+  let next = vm.pc + 1;
+  switch (ins.op) {
+    case "IN":
+      if (vm.inIdx >= vm.inputs.length) { vm.cycles--; finish(vm); return; }
+      vm.acc = vm.inputs[vm.inIdx++];
+      break;
+    case "OUT": {
+      const i = vm.out.length;
+      vm.out.push(vm.acc);
+      if (i >= vm.expected.length) { fail(vm, `You output ${vm.acc}, but no more outputs were wanted.`); return; }
+      if (vm.expected[i] !== vm.acc) { fail(vm, `Output #${i + 1} should be ${vm.expected[i]}, but you sent ${vm.acc}.`); return; }
+      break;
+    }
+    case "HALT": finish(vm); return;
+    case "LOAD": vm.acc = val(vm, ins.arg); break;
+    case "STORE": vm.regs[ins.arg.reg] = vm.acc; break;
+    case "ADD": vm.acc += val(vm, ins.arg); break;
+    case "SUB": vm.acc -= val(vm, ins.arg); break;
+    case "JMP": next = vm.labels[ins.arg]; break;
+    case "JZ": if (vm.acc === 0) next = vm.labels[ins.arg]; break;
+    case "JNZ": if (vm.acc !== 0) next = vm.labels[ins.arg]; break;
+    case "JNEG": if (vm.acc < 0) next = vm.labels[ins.arg]; break;
+    case "JPOS": if (vm.acc > 0) next = vm.labels[ins.arg]; break;
+  }
+  if (Math.abs(vm.acc) > 99999) { fail(vm, "A number got bigger than 99999. Runaway loop?"); return; }
+  vm.pc = next;
+}
+function runAll(vm) { while (!vm.done) stepVM(vm); return vm; }
+
+// ---------------------------------------------------------------------------
+// Progress
+// ---------------------------------------------------------------------------
+const LS = "tinymachine_v1";
+let save = {};
+try { save = JSON.parse(localStorage.getItem(LS) || "{}"); } catch { save = {}; }
+save.best ??= {}; save.code ??= {};
+const persist = () => { try { localStorage.setItem(LS, JSON.stringify(save)); } catch { /* ignore */ } };
+
+// ---------------------------------------------------------------------------
+// UI
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const code = $("code"), gutter = $("gutter"), hl = $("hl");
+const SPEEDS = [1, 2, 3, 5, 8, 12, 20, 35, 60, 150];
+let cur = 0, inputs = [], expected = [], vm = null, timer = null;
+
+function levelStars(lv) {
+  const b = save.best[lv.id];
+  if (!b) return 0;
+  const refP = parse(lv.ref);
+  return 1 + (b.size <= refP.prog.length ? 1 : 0) + (b.beatCycles ? 1 : 0);
+}
+
+function renderLevelButtons() {
+  const el = $("levels");
+  el.innerHTML = "";
+  LEVELS.forEach((lv, i) => {
+    const b = document.createElement("button");
+    b.className = "lv" + (i === cur ? " cur" : "");
+    const stars = levelStars(lv);
+    b.innerHTML = `${i + 1}${stars ? `<span class="st">${"★".repeat(stars)}</span>` : ""}`;
+    b.title = lv.name;
+    b.disabled = i > 0 && !save.best[LEVELS[i - 1].id] && !save.best[lv.id];
+    b.onclick = () => loadLevel(i);
+    el.appendChild(b);
+  });
+}
+
+function loadLevel(i) {
+  stop();
+  cur = i;
+  const lv = LEVELS[i];
+  $("lvName").textContent = lv.name;
+  $("lvDesc").innerHTML = lv.desc;
+  code.value = save.code[lv.id] ?? lv.start ?? `# ${lv.name.replace(/^\d+\.\s*/, "")}\n\n`;
+  newInputs();
+  $("win").style.display = "none";
+  setMsg(save.best[lv.id] ? "Solved before. Can you make it smaller or faster?" : "Write your program, then press Run.", "info");
+  renderLevelButtons();
+  updateGutter();
+}
+
+function newInputs() {
+  const lv = LEVELS[cur];
+  inputs = lv.gen();
+  expected = lv.solve(inputs);
+  stop();
+}
+
+function setMsg(text, kind = "info") { const m = $("msg"); m.textContent = text; m.className = kind; }
+
+function updateGutter() {
+  const n = code.value.split("\n").length;
+  gutter.textContent = arr(n, (_, i) => i + 1).join("\n");
+  gutter.scrollTop = code.scrollTop;
+  placeHighlight();
+}
+
+function placeHighlight() {
+  let line = -1, err = false;
+  if (vm && !vm.done && vm.prog[vm.pc]) line = vm.prog[vm.pc].line;
+  else if (vm && vm.done && !vm.ok) { line = vm.lastLine; err = true; }
+  if (line < 0) { hl.style.display = "none"; return; }
+  hl.style.display = "block";
+  hl.classList.toggle("err", err);
+  hl.style.top = 10 + line * 22 - code.scrollTop + "px";
+}
+
+function renderMachine() {
+  const used = vm ? vm.inIdx : 0;
+  $("inbox").innerHTML = inputs.map((v, i) =>
+    `<div class="item ${i < used ? "used" : ""} ${vm && i === used && !vm.done ? "next" : ""}">${v}</div>`).join("");
+  const out = vm ? vm.out : [];
+  const rows = [];
+  for (let i = 0; i < Math.max(expected.length, out.length); i++) {
+    const want = expected[i], got = out[i];
+    if (got === undefined) rows.push(`<div class="item"><span style="color:var(--dim)">·</span><span class="exp">${want}</span></div>`);
+    else rows.push(`<div class="item ${got === want ? "good" : "bad"}"><span>${got}</span><span class="exp">${want ?? "—"}</span></div>`);
+  }
+  $("outbox").innerHTML = rows.join("");
+  $("acc").textContent = vm ? vm.acc : 0;
+  $("regs").innerHTML = [0, 1, 2, 3].map((r) => `<div class="reg"><div class="n">R${r}</div><div class="v">${vm ? vm.regs[r] : 0}</div></div>`).join("");
+  const parsed = parse(code.value);
+  $("stats").innerHTML = `size <b>${parsed.prog.length}</b> instructions<br>cycles <b>${vm ? vm.cycles : 0}</b>`;
+  placeHighlight();
+}
+
+function prepare() {
+  const parsed = parse(code.value);
+  if (parsed.errors.length) { setMsg(parsed.errors[0], "err"); return null; }
+  if (!parsed.prog.length) { setMsg("Your program is empty.", "err"); return null; }
+  $("win").style.display = "none";
+  vm = makeVM(parsed, inputs, expected);
+  code.readOnly = true;
+  return parsed;
+}
+
+function stop() {
+  clearTimeout(timer); timer = null;
+  vm = null;
+  code.readOnly = false;
+  renderMachine();
+}
+
+function tick() {
+  if (!vm) return;
+  stepVM(vm);
+  renderMachine();
+  if (vm.done) { conclude(); return; }
+  timer = setTimeout(tick, 1000 / SPEEDS[+$("speed").value]);
+}
+
+function run() {
+  if (vm && !vm.done && !timer) { tick(); return; }   // resume after stepping
+  stop();
+  if (!prepare()) return;
+  setMsg("Running…", "info");
+  renderMachine();
+  timer = setTimeout(tick, 120);
+}
+
+function step() {
+  clearTimeout(timer); timer = null;
+  if (!vm || vm.done) { stop(); if (!prepare()) return; setMsg("Stepping. Press Step again, or Run to continue.", "info"); renderMachine(); return; }
+  stepVM(vm);
+  renderMachine();
+  if (vm.done) conclude();
+}
+
+function instant() {
+  stop();
+  if (!prepare()) return;
+  runAll(vm);
+  renderMachine();
+  conclude();
+}
+
+function conclude() {
+  clearTimeout(timer); timer = null;
+  code.readOnly = false;
+  if (!vm.ok) { setMsg("✗ " + vm.error, "err"); placeHighlight(); return; }
+  const lv = LEVELS[cur];
+  const parsed = parse(code.value);
+  // Hidden tests: different random inputs, so hard-coding answers won't work
+  for (let k = 0; k < 4; k++) {
+    const hin = lv.gen(), hexp = lv.solve(hin);
+    const h = runAll(makeVM(parsed, hin, hexp));
+    if (!h.ok) {
+      setMsg(`✗ Passed the visible test, but failed a hidden one. Inputs [${hin.join(", ")}] → ${h.error}`, "err");
+      return;
+    }
+  }
+  const refP = parse(lv.ref);
+  const mine = runAll(makeVM(refP, inputs, expected));
+  const size = parsed.prog.length, cycles = vm.cycles;
+  const refSize = refP.prog.length, refCycles = mine.cycles;
+  const prev = save.best[lv.id];
+  const beatCycles = cycles <= refCycles;
+  save.best[lv.id] = {
+    size: Math.min(size, prev?.size ?? Infinity),
+    cycles: Math.min(cycles, prev?.cycles ?? Infinity),
+    beatCycles: beatCycles || !!prev?.beatCycles,
+  };
+  save.code[lv.id] = code.value;
+  persist();
+
+  const stars = 1 + (size <= refSize ? 1 : 0) + (beatCycles ? 1 : 0);
+  setMsg("✓ Solved — and it passed 4 hidden tests.", "ok");
+  $("stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+  $("winSize").textContent = `size   ${size}  vs Tock ${refSize}  ${size < refSize ? "— smaller than mine!" : size === refSize ? "— tied with me" : ""}`;
+  $("winCycles").textContent = `cycles ${cycles}  vs Tock ${refCycles}  ${cycles < refCycles ? "— faster than mine!" : cycles === refCycles ? "— tied with me" : ""}`;
+  $("winNote").textContent = size < refSize || cycles < refCycles
+    ? "Tock: You beat my solution. I'm impressed (and slightly annoyed)."
+    : stars === 3 ? "Tock: Matched me exactly. Great minds." : "Stars: solve it · match Tock's size · match Tock's cycles.";
+  $("next").style.display = cur < LEVELS.length - 1 ? "" : "none";
+  if (cur === LEVELS.length - 1) $("winNote").textContent += "  That's every level — you finished TINY MACHINE.";
+  $("win").style.display = "block";
+  renderLevelButtons();
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+$("run").onclick = run;
+$("step").onclick = step;
+$("fast").onclick = instant;
+$("stop").onclick = () => { stop(); setMsg("Reset.", "info"); };
+$("newIn").onclick = () => { newInputs(); setMsg("New inputs.", "info"); };
+$("next").onclick = () => loadLevel(Math.min(cur + 1, LEVELS.length - 1));
+
+code.addEventListener("input", () => {
+  save.code[LEVELS[cur].id] = code.value;
+  persist();
+  if (vm) stop();
+  updateGutter();
+  renderMachine();
+});
+code.addEventListener("scroll", () => { gutter.scrollTop = code.scrollTop; placeHighlight(); });
+code.addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const s = code.selectionStart;
+    code.setRangeText("  ", s, code.selectionEnd, "end");
+    code.dispatchEvent(new Event("input"));
+  }
+});
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); run(); }
+  if (e.ctrlKey && e.key === ".") { e.preventDefault(); step(); }
+});
+
+const intro = $("intro");
+const closeIntro = () => { intro.style.display = "none"; code.focus(); };
+$("begin").onclick = closeIntro;
+$("aboutBtn").onclick = () => { intro.style.display = "flex"; $("begin").focus(); };
+addEventListener("keydown", (e) => {
+  if (intro.style.display !== "none" && (e.key === "Enter" || e.key === "Escape")) { e.preventDefault(); closeIntro(); }
+}, true);
+
+const firstUnsolved = LEVELS.findIndex((lv) => !save.best[lv.id]);
+loadLevel(firstUnsolved < 0 ? 0 : firstUnsolved);
+$("begin").focus();
+</script>
+</body>
+</html>
